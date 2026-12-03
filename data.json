@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-11-27T06:34:49+09:00",
-  "checked_at": "2026-12-03T14:49:43+09:00",
+  "updated_at": "2026-12-03T16:35:55+09:00",
+  "checked_at": "2026-12-03T16:35:55+09:00",
   "players": [
     {
       "name": "원태인",
@@ -15,7 +15,17 @@
     {
       "name": "구자욱",
       "team": "삼성",
-      "grade": "A"
+      "grade": "A",
+      "contract": {
+        "team": "SSG",
+        "years": 8,
+        "total": 308.0,
+        "date": "2026-12-03",
+        "sources": [
+          "https://www.ssglanders.com/media/news/detail?idx=19964"
+        ],
+        "verification": "구단 공식 홈페이지 원문 확인"
+      }
     },
     {
       "name": "김민수",
