@@ -1,17 +1,6 @@
 {
-  "checked_at": "2026-12-03T16:35:55+09:00",
-  "new_contracts": [
-    {
-      "name": "구자욱",
-      "from": "삼성",
-      "to": "SSG",
-      "years": 8,
-      "total": 308.0,
-      "sources": [
-        "https://www.ssglanders.com/media/news/detail?idx=19964"
-      ]
-    }
-  ],
+  "checked_at": "2026-12-03T19:24:43+09:00",
+  "new_contracts": [],
   "candidates": [],
   "errors": [],
   "discovery_errors": []
