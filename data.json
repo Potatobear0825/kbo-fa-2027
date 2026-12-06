@@ -1,11 +1,21 @@
 {
-  "updated_at": "2026-12-03T16:35:55+09:00",
-  "checked_at": "2026-12-06T10:57:43+09:00",
+  "updated_at": "2026-12-06T12:03:44+09:00",
+  "checked_at": "2026-12-06T12:03:44+09:00",
   "players": [
     {
       "name": "원태인",
       "team": "삼성",
-      "grade": "A"
+      "grade": "A",
+      "contract": {
+        "team": "삼성",
+        "years": 4,
+        "total": 195.0,
+        "date": "2026-12-06",
+        "sources": [
+          "https://www.samsunglions.com/intro/intro02.asp?act=view&idx=1017383&page=1&keyword=&search="
+        ],
+        "verification": "구단 공식 홈페이지 원문 확인"
+      }
     },
     {
       "name": "전병우",
