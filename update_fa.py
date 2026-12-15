@@ -1,4 +1,4 @@
-"""KBO 2027 FA: only primary-source club announcements may auto-confirm contracts.
+"""KBO 2027 FA: confirm club announcements, not negotiations or rumours.
 No external dependencies. Fail closed: if an official page cannot be verified, keep pending.
 """
 import datetime as dt
@@ -10,6 +10,8 @@ import re
 import time
 import urllib.parse
 import urllib.request
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
@@ -21,7 +23,7 @@ START = dt.date(2026, 11, 16)
 # First-party domains verified from the KBO club directory. No news domains.
 CLUBS = {
     '삼성': 'samsunglions.com', 'KT': 'ktwiz.co.kr',
-    'KIA': 'kiatigers.co.kr', 'LG': 'lgtwins.com',
+    'KIA': 'tigers.co.kr', 'LG': 'lgtwins.com',
     '두산': 'doosanbears.com', 'SSG': 'ssglanders.com',
     'NC': 'ncdinos.com', '한화': 'hanwhaeagles.co.kr',
     '롯데': 'giantsclub.com', '키움': 'heroesbaseball.co.kr'
@@ -30,6 +32,7 @@ CLUBS = {
 INDEXES = {
     'SSG': ['https://www.ssglanders.com/media/news'],
     '삼성': ['https://www.samsunglions.com/intro/intro02.asp'],
+    'KT': ['https://www.ktwiz.co.kr/media/wizpress'],
 }
 # Search-only discovery; links are NEVER accepted without fetching an actual club page.
 SPECULATIVE = re.compile(r'가능성|예상|전망|협상|제안|추측|관심|임박|초읽기|미계약|계약설|논의|보류|유력|오보|부인|아직|물망|할까|\?')
@@ -97,16 +100,21 @@ def extract_date(page):
     return None
 
 def parse_term(text):
-    m=TERM.search(text)
-    if not m:return None
-    if m.group(1):
-        a,b=int(m.group(1)),int(m.group(2))
-        return f'{a}+{b}' if 1<=a<=10 and 1<=b<=5 and a+b<=10 else None
-    yrs=int(m.group(3));return yrs if 1<=yrs<=10 else None
+    for m in TERM.finditer(text):
+        if m.group(1):
+            a,b=int(m.group(1)),int(m.group(2))
+            if 1<=a<=10 and 1<=b<=5 and a+b<=10:return f'{a}+{b}'
+        else:
+            yrs=int(m.group(3))
+            if 1<=yrs<=10:return yrs
+    return None
 
 def analyze_official(url, team, player):
     if not host_ok(url,team):return None
-    raw,final=fetch(url,team)
+    if team=='KIA' and (m:=re.fullmatch(r'/contents/press/(\d{5,12})',urllib.parse.urlsplit(url).path)):
+        raw,final=kia_press_article(m.group(1))
+    else:
+        raw,final=fetch(url,team)
     page=Page();page.feed(raw)
     published=extract_date(page)
     if published is None or published<START or published>NOW.date():return None
@@ -129,9 +137,47 @@ def analyze_official(url, team, player):
     if not snippets:return None
     if len(set((str(x),y) for x,y in snippets))>1:return None
     years,total=snippets[0]
+    if team=='KIA':
+        signing=re.search(r'(?<!\d)(\d{1,2})일\s*(?:오전|오후)?[^.!?]{0,85}'+re.escape(player)+r'(?:와|과)[^.!?]{0,180}계약',main)
+        if signing:
+            for offset in range(4):
+                day=published-dt.timedelta(days=offset)
+                if day.day==int(signing.group(1)) and day>=START:
+                    published=day
+                    break
     # The official page's domain determines SIGNING club; supports transfers.
     return {'team':team,'years':years,'total':total,'date':published.isoformat(),
             'sources':[final], 'verification':'구단 공식 홈페이지 원문 확인'}
+
+KIA_PRESS='https://tigers.co.kr/v1/article/'
+KIA_DETAIL='https://tigers.co.kr/contents/press/'
+
+def kia_request(path, params):
+    raw,_=fetch(KIA_PRESS+path+'?'+urllib.parse.urlencode(params),'KIA')
+    result=json.loads(raw)
+    if result.get('name')!='tigers-api' or not isinstance(result.get('data'),dict):
+        raise ValueError('unexpected KIA press response')
+    return result['data']
+
+def kia_press_links(names):
+    result=kia_request('getArticleList',{'article.boardCode':'press_release','search.pos':0,'search.max':25})
+    out=[]
+    for article in result['list']:
+        seq=str(article.get('artcSeq',''))
+        title=article.get('artcTitle','')
+        if re.fullmatch(r'\d{5,12}',seq) and relevant_press_title(title,names):
+            out.append(KIA_DETAIL+seq)
+    return list(dict.fromkeys(out))
+
+def kia_press_article(seq):
+    result=kia_request('detail',{'article.boardCode':'press_release','article.artcSeq':seq})
+    a=result['article']
+    if str(a.get('artcSeq'))!=seq or a.get('boardCode')!='press_release':
+        raise ValueError('KIA article identity mismatch')
+    published=dt.datetime.fromtimestamp(int(a['regDttm'])/1000,ZoneInfo('Asia/Seoul')).date()
+    title=html.escape(a['artcTitle'],quote=True)
+    document=f'<meta property="og:title" content="{title}"><meta property="date" content="{published}">'
+    return document+'<h1>'+title+'</h1>'+a['artcContent'],KIA_DETAIL+seq
 
 def official_links_from_index(index_url,team,players):
     raw,final=fetch(index_url,team)
@@ -159,6 +205,140 @@ def search_links(team):
         if host_ok(link,team):links.append(link)
     return links
 
+
+# Feeds are a separate discovery channel. Headlines or aggregator pages alone never
+# confirm a deal. Require agreeing terms in two publisher bodies and actual
+# attribution of the signing to the club in at least one of them.
+PRESS_FEEDS = {
+    'yna.co.kr': 'https://www.yna.co.kr/rss/sports.xml',
+    'newsis.com': 'https://www.newsis.com/RSS/sports.xml',
+    'hani.co.kr': 'https://www.hani.co.kr/rss/sports/',
+}
+PRESS_PATH = {
+    'yna.co.kr': re.compile(r'^/(?:amp/)?view/AKR\d+/?$'),
+    'newsis.com': re.compile(r'^/view/NISX\d+_\d+/?$'),
+    'hani.co.kr': re.compile(r'^/arti/sports/baseball/\d+\.html$'),
+}
+PRESS_VERIFY = '구단 공식 발표 인용 보도 2곳 일치'
+# Deliberately exclude offers, interest, predicted outcomes and speculation.
+SIGNED = re.compile(r'계약(?:을|에|으로)?\s*(?:체결|맺|마쳤|완료|성사|합의했|했)|계약했다고')
+ANNOUNCED = re.compile(r'(?:계약|체결|맺).{0,45}(?:발표했|밝혔|공개했)')
+PRESS_TOTAL = re.compile(r'(?:총액\s*(?:최대\s*)?|최대\s*(?:\d+\s*년\s*)?)(\d+(?:\.\d+)?)\s*억\s*원?')
+DATE_IN_SENTENCE = re.compile(r'(?<!\d)(\d{1,2})일(?:\s|[,에])')
+TEAM_WORDS = {team: re.compile(r'(?<![A-Za-z])'+re.escape(team)+r'(?![A-Za-z])', re.I) for team in CLUBS}
+
+def publisher_ok(url, domain):
+    p=urllib.parse.urlsplit(url)
+    return (p.scheme=='https' and p.hostname in (domain,'www.'+domain)
+            and p.username is None and p.password is None and bool(PRESS_PATH[domain].fullmatch(p.path)))
+
+def relevant_press_title(title, names):
+    return ('FA' in title.upper() or '자유계약' in title) and '계약' in title and any(n in title for n in names)
+
+def feed_links(domain, url, names):
+    raw,final=fetch(url)
+    if urllib.parse.urlsplit(final).hostname not in (domain,'www.'+domain):
+        raise ValueError('unexpected feed publisher')
+    items=ET.fromstring(raw).findall('./channel/item')
+    out=[]
+    for item in items:
+        title=unicodedata.normalize('NFKC',html.unescape(item.findtext('title') or ''))
+        link=(item.findtext('link') or '').strip()
+        if not publisher_ok(link,domain) or not relevant_press_title(title,names):
+            continue
+        for name in names:
+            if name in title:out.append((name,link))
+    return list(dict.fromkeys(out))[:32]
+
+def parse_press_body(raw, final, player, domain):
+    if not publisher_ok(final,domain):return None
+    page=Page();page.feed(raw)
+    published=extract_date(page)
+    if published is None or not START<=published<=NOW.date() or (NOW.date()-published).days>21:
+        return None
+    title=unicodedata.normalize('NFKC',html.unescape(page.meta.get('og:title','')))
+    if not relevant_press_title(title,[player]) or SPECULATIVE.search(title):return None
+    # Require the same player, plausible terms and completed signing together
+    # in a body paragraph. Match team as the subject, not a former club mentioned
+    # later in the article. Reject ambiguous amounts or teams rather than guess.
+    hits={}
+    for chunk in page.chunks[:260]:
+        s=unicodedata.normalize('NFKC',chunk)
+        if not 35<=len(s)<=700 or player not in s or not SIGNED.search(s):
+            continue
+        if not re.search(r'FA|자유계약|프리에이전트',s,re.I) and not ANNOUNCED.search(s):
+            continue
+        if SPECULATIVE.search(s):continue
+        year=parse_term(s)
+        totals={float(m.group(1)) for m in PRESS_TOTAL.finditer(re.sub(r'연봉\s*총액','연봉',s))}
+        if year is None or len(totals)!=1:continue
+        total=next(iter(totals))
+        # Ignore comparisons to former deals and option payouts in the same text.
+        if not 0<total<=500:continue
+        subject=s[:s.find(player)]
+        teams=[t for t,pattern in TEAM_WORDS.items() if pattern.search(subject) and pattern.search(title)]
+        if len(teams)!=1:continue
+        # A second announcement on the next calendar day may recap yesterday's
+        # news. Read the announcement day from the signing statement if possible.
+        announced_day=published
+        if (m:=DATE_IN_SENTENCE.search(subject)):
+            for offset in range(4):
+                candidate=published-dt.timedelta(days=offset)
+                if candidate.day==int(m.group(1)):
+                    announced_day=candidate
+                    break
+        if not START<=announced_day<=NOW.date():continue
+        key=(teams[0],str(year),total)
+        old=hits.get(key)
+        attributed=bool(ANNOUNCED.search(s))
+        if old is None or (attributed and not old[1]):
+            hits[key]=({'team':teams[0],'years':year,'total':total,'date':announced_day.isoformat(),
+                        'sources':[final],'verification':PRESS_VERIFY},attributed)
+    return next(iter(hits.values())) if len(hits)==1 else None
+
+def press_contracts(names, warnings):
+    evidence={name:{} for name in names}
+    if not names:return evidence
+    references=[]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        feeds={domain:pool.submit(feed_links,domain,url,names) for domain,url in PRESS_FEEDS.items()}
+        for domain,task in feeds.items():
+            try:references.extend((domain,name,url) for name,url in task.result())
+            except Exception as exc:warnings.append({'source':domain,'error':type(exc).__name__})
+        jobs={(domain,name,url):pool.submit(fetch,url) for domain,name,url in references}
+        for (domain,name,url),task in jobs.items():
+            try:
+                hit=parse_press_body(*task.result(),name,domain)
+                if not hit:continue
+                c,attributed=hit
+                key=(c['team'],str(c['years']),c['total'],c['date'])
+                per_outlet=evidence[name].setdefault(key,{})
+                old=per_outlet.get(domain)
+                if old is None or (attributed and not old[1]):per_outlet[domain]=(c,attributed)
+            except Exception as exc:warnings.append({'source':domain,'error':type(exc).__name__})
+    verified={}
+    for name,groups in evidence.items():
+        # A conflicting credible report goes to no automatic decision.
+        if len(groups)!=1:continue
+        outlets=next(iter(groups.values()))
+        if len(outlets)<2 or not any(a for _,a in outlets.values()):continue
+        results=[c for c,_ in outlets.values()]
+        verified[name]={**results[0],'sources':[c['sources'][0] for c in results]}
+    return verified
+
+def pending_contract_events(data, newly_found):
+    # Keep a durable queue across sweeps. notify.py records confirmed delivery
+    # independently, so bringing the event forward causes retries, not spam.
+    matched={p['name']:p.get('contract') for p in data['players']}
+    try: old=json.loads(REVIEW.read_text(encoding='utf-8')).get('new_contracts',[])
+    except (OSError,ValueError,AttributeError):old=[]
+    events={}
+    for event in old+newly_found:
+        c=matched.get(event.get('name'))
+        if c and c.get('team')==event.get('to') and c.get('total')==event.get('total'):
+            events[(event['name'],event['to'],float(event['total']))]=event
+    return list(events.values())
+
 def main():
     data=json.loads(DATA.read_text(encoding='utf-8'))
     unmatched=[p for p in data['players'] if not p.get('contract')]
@@ -176,12 +356,16 @@ def main():
     for p in unmatched:
         for team in CLUBS:by_team[team].append(p['name'])
     discovered={team:[] for team in CLUBS}
+    kia_error=None
+    if names:
+        try:discovered['KIA']+=kia_press_links(names)
+        except Exception as exc:kia_error={'team':'KIA','source':'구단 보도자료 API','error':type(exc).__name__}
     for team,urls in INDEXES.items():
         for idx in urls:
             try:discovered[team]+=official_links_from_index(idx,team,names)
             except Exception as exc:errors.append({'player':'공식 발표 검색','team':team,'error':str(exc)[:160]})
     # Search indexes + first-party search links ONCE per team.
-    discovery_errors=[]
+    discovery_errors=[kia_error] if kia_error else []
     for team in CLUBS:
         try:discovered[team]+=search_links(team)
         except Exception as exc:discovery_errors.append({'team':team,'error':str(exc)[:160]})
@@ -200,15 +384,16 @@ def main():
                     # Blocked pages are not proofs of contracts; record diagnostics only.
                     discovery_errors.append({'team':team,'error':str(exc)[:160]})
                     break
+    press_hits=press_contracts({name for name in names if not official_hits[name]},discovery_errors)
     for p in unmatched:
-        name=p['name'];choices=official_hits.get(name,[])
+        name=p['name'];choices=official_hits.get(name,[]) or ([press_hits[name]] if name in press_hits else [])
         unique={(c['team'],str(c['years']),c['total']):c for c in choices}
         if len(unique)==1:
             contract=next(iter(unique.values()))
             p['contract']=contract
             new.append({'name':name,'from':p['team'],'to':contract['team'],
                         'years':contract['years'],'total':contract['total'],
-                        'sources':contract['sources']})
+                        'sources':contract['sources'],'verification':contract.get('verification')})
             print('OFFICIAL VERIFIED:',name,contract['team'],contract['years'],contract['total'])
         elif unique:
             candidates.append({'player':name,'reason':'공식 페이지 간 정보 충돌 / 검토 필요',
@@ -217,7 +402,7 @@ def main():
     if new:data['updated_at']=data['checked_at']
     DATA.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     # Existing notify.py only uses new_contracts and errors; compatible schema.
-    REVIEW.write_text(json.dumps({'checked_at':data['checked_at'],'new_contracts':new,
+    REVIEW.write_text(json.dumps({'checked_at':data['checked_at'],'new_contracts':pending_contract_events(data,new),
         'candidates':candidates,'errors':errors[:15], 'discovery_errors':discovery_errors[:30]},ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print('New confirmed:',len(new),'Errors:',len(errors),'Discovery warnings:',len(discovery_errors),'Review:',len(candidates))
 
