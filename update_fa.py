@@ -32,7 +32,6 @@ CLUBS = {
 INDEXES = {
     'SSG': ['https://www.ssglanders.com/media/news'],
     '삼성': ['https://www.samsunglions.com/intro/intro02.asp'],
-    'KT': ['https://www.ktwiz.co.kr/media/wizpress'],
 }
 # Search-only discovery; links are NEVER accepted without fetching an actual club page.
 SPECULATIVE = re.compile(r'가능성|예상|전망|협상|제안|추측|관심|임박|초읽기|미계약|계약설|논의|보류|유력|오보|부인|아직|물망|할까|\?')
