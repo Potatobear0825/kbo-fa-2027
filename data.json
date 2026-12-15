@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-15T13:39:58+09:00",
+  "updated_at": "2026-12-15T13:42:09+09:00",
   "checked_at": "2026-12-15T12:51:52+09:00",
   "players": [
     {
@@ -64,7 +64,20 @@
     {
       "name": "김상수",
       "team": "KT",
-      "grade": "C"
+      "grade": "C",
+      "contract": {
+        "team": "KT",
+        "years": "2+1",
+        "total": 18,
+        "bonus": 6,
+        "salary": 9,
+        "options": 3,
+        "date": "2026-12-14",
+        "sources": [
+          "https://www.yna.co.kr/view/AKR20261214057800007"
+        ],
+        "verification": "KT 구단 발표 인용 보도"
+      }
     },
     {
       "name": "오윤석",
@@ -220,7 +233,21 @@
     {
       "name": "박상원",
       "team": "한화",
-      "grade": "A"
+      "grade": "A",
+      "contract": {
+        "team": "한화",
+        "years": "2+2",
+        "total": 27,
+        "bonus": 4,
+        "salary": 13,
+        "options": 10,
+        "date": "2026-12-11",
+        "sources": [
+          "https://www.yna.co.kr/view/AKR20261211151200007",
+          "https://www.koreabaseball.com/Player/Trade.aspx"
+        ],
+        "verification": "한화 구단 공식 발표 인용 및 KBO 계약 공시 확인"
+      }
     },
     {
       "name": "최재훈",
