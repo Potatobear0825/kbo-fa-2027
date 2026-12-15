@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-06T12:03:44+09:00",
+  "updated_at": "2026-12-15T13:39:58+09:00",
   "checked_at": "2026-12-15T12:51:52+09:00",
   "players": [
     {
@@ -9,7 +9,7 @@
       "contract": {
         "team": "삼성",
         "years": 4,
-        "total": 195.0,
+        "total": 195,
         "date": "2026-12-06",
         "sources": [
           "https://www.samsunglions.com/intro/intro02.asp?act=view&idx=1017383&page=1&keyword=&search="
@@ -20,7 +20,21 @@
     {
       "name": "전병우",
       "team": "삼성",
-      "grade": "C"
+      "grade": "C",
+      "contract": {
+        "team": "삼성",
+        "years": 4,
+        "total": 14,
+        "guarantee": 12,
+        "bonus": 6,
+        "salary": 6,
+        "options": 2,
+        "date": "2026-12-08",
+        "sources": [
+          "https://www.samsunglions.com/m/intro/intro02.asp?act=view&idx=1017386&keyword=&page=1&search="
+        ],
+        "verification": "구단 공식 홈페이지 원문 확인"
+      }
     },
     {
       "name": "구자욱",
@@ -29,7 +43,7 @@
       "contract": {
         "team": "SSG",
         "years": 8,
-        "total": 308.0,
+        "total": 308,
         "date": "2026-12-03",
         "sources": [
           "https://www.ssglanders.com/media/news/detail?idx=19964"
@@ -70,7 +84,19 @@
     {
       "name": "김태군",
       "team": "KIA",
-      "grade": "B"
+      "grade": "B",
+      "contract": {
+        "team": "KIA",
+        "years": 3,
+        "total": 25,
+        "bonus": 10,
+        "salary": 15,
+        "date": "2026-12-07",
+        "sources": [
+          "https://tigers.co.kr/contents/press/1043151"
+        ],
+        "verification": "구단 공식 홈페이지 원문 확인"
+      }
     },
     {
       "name": "김호령",
@@ -85,7 +111,21 @@
     {
       "name": "홍창기",
       "team": "LG",
-      "grade": "A"
+      "grade": "A",
+      "contract": {
+        "team": "KIA",
+        "years": 4,
+        "total": 100,
+        "guarantee": 80,
+        "bonus": 40,
+        "salary": 40,
+        "options": 20,
+        "date": "2026-12-10",
+        "sources": [
+          "https://tigers.co.kr/contents/press/1043166"
+        ],
+        "verification": "구단 공식 홈페이지 원문 확인"
+      }
     },
     {
       "name": "박치국",
