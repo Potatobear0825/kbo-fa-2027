@@ -37,7 +37,8 @@ def main():
     events=[]
     for c in review.get('new_contracts',[]):
         key='signed:'+c['name']+':'+c['to']+':'+str(c['total'])
-        line=f"✅ 구단 공식 발표 확인: {c['name']}\n{c['from']} → {c['to']} / {c['years']}년 / {c['total']}억 원\n{(c.get('sources') or [''])[0]}\n※ 구단 공식 홈페이지 원문 확인"
+        verification=c.get('verification') or '구단 공식 홈페이지 원문 확인'
+        line=f"✅ 구단 공식 발표 확인: {c['name']}\n{c['from']} → {c['to']} / {c['years']}년 / {c['total']}억 원\n{(c.get('sources') or [''])[0]}\n※ {verification}"
         events.append((key,line))
     if review.get('errors'):
         failed=', '.join(e['player'] for e in review['errors'])
