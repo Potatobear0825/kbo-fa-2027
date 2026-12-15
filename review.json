@@ -1,13 +1,7 @@
 {
-  "checked_at": "2026-12-15T13:53:34+09:00",
+  "checked_at": "2026-12-15T13:54:33+09:00",
   "new_contracts": [],
   "candidates": [],
-  "errors": [
-    {
-      "player": "공식 발표 검색",
-      "team": "KT",
-      "error": "HTTP Error 403: Forbidden"
-    }
-  ],
+  "errors": [],
   "discovery_errors": []
 }
