@@ -1,6 +1,20 @@
 {
-  "checked_at": "2026-12-19T10:18:46+09:00",
-  "new_contracts": [],
+  "checked_at": "2026-12-19T15:59:26+09:00",
+  "new_contracts": [
+    {
+      "name": "정수빈",
+      "from": "두산",
+      "to": "두산",
+      "years": 4,
+      "total": 44.0,
+      "sources": [
+        "https://www.yna.co.kr/view/AKR20261218103200007",
+        "https://www.newsis.com/view/NISX20261218_0003915046",
+        "https://www.hani.co.kr/arti/sports/baseball/1292642.html"
+      ],
+      "verification": "구단 공식 발표 인용 보도 2곳 일치"
+    }
+  ],
   "candidates": [],
   "errors": [],
   "discovery_errors": []

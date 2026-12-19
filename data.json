@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-15T13:42:09+09:00",
-  "checked_at": "2026-12-19T10:18:46+09:00",
+  "updated_at": "2026-12-19T15:59:26+09:00",
+  "checked_at": "2026-12-19T15:59:26+09:00",
   "players": [
     {
       "name": "원태인",
@@ -168,7 +168,19 @@
     {
       "name": "정수빈",
       "team": "두산",
-      "grade": "B"
+      "grade": "B",
+      "contract": {
+        "team": "두산",
+        "years": 4,
+        "total": 44.0,
+        "date": "2026-12-18",
+        "sources": [
+          "https://www.yna.co.kr/view/AKR20261218103200007",
+          "https://www.newsis.com/view/NISX20261218_0003915046",
+          "https://www.hani.co.kr/arti/sports/baseball/1292642.html"
+        ],
+        "verification": "구단 공식 발표 인용 보도 2곳 일치"
+      }
     },
     {
       "name": "문승원",
