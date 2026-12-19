@@ -219,6 +219,10 @@ PRESS_PATH = {
     'hani.co.kr': re.compile(r'^/arti/sports/baseball/\d+\.html$'),
 }
 PRESS_VERIFY = '구단 공식 발표 인용 보도 2곳 일치'
+FA_CUE = re.compile(r'(?<![A-Za-z])FA(?![A-Za-z])|자유계약|프리에이전트', re.I)
+PRESS_TITLE_CUE = re.compile(r'계약|잔류|이적')
+NON_FA = re.compile(r'비\s*[-·]?\s*FA|FA가\s*아닌', re.I)
+SENTENCE_BREAK = re.compile(r'(?<=[.!?])\s+')
 # Deliberately exclude offers, interest, predicted outcomes and speculation.
 SIGNED = re.compile(r'계약(?:을|에|으로)?\s*(?:체결|맺|마쳤|완료|성사|합의했|했)|계약했다고')
 ANNOUNCED = re.compile(r'(?:계약|체결|맺).{0,45}(?:발표했|밝혔|공개했)')
@@ -234,6 +238,23 @@ def publisher_ok(url, domain):
 def relevant_press_title(title, names):
     return ('FA' in title.upper() or '자유계약' in title) and '계약' in title and any(n in title for n in names)
 
+def candidate_press_title(title, names):
+    # A headline is for discovery, not proof of the type or terms of a deal.
+    return (any(n in title for n in names)
+            and bool(FA_CUE.search(title) or PRESS_TITLE_CUE.search(title)))
+
+def press_passages(chunks):
+    for i, raw in enumerate(chunks):
+        chunk = unicodedata.normalize('NFKC', raw)
+        context = [unicodedata.normalize('NFKC', part) for part in chunks[max(0,i-3):i]]
+        yield chunk, context
+        # Separately read signing sentences; an old contract in the same
+        # paragraph must not obscure the current signing amount.
+        sentences = SENTENCE_BREAK.split(chunk)
+        if len(sentences)>1:
+            for j, sentence in enumerate(sentences):
+                yield sentence, context + sentences[max(0,j-2):j]
+
 def feed_links(domain, url, names):
     raw,final=fetch(url)
     if urllib.parse.urlsplit(final).hostname not in (domain,'www.'+domain):
@@ -243,7 +264,7 @@ def feed_links(domain, url, names):
     for item in items:
         title=unicodedata.normalize('NFKC',html.unescape(item.findtext('title') or ''))
         link=(item.findtext('link') or '').strip()
-        if not publisher_ok(link,domain) or not relevant_press_title(title,names):
+        if not publisher_ok(link,domain) or not candidate_press_title(title,names):
             continue
         for name in names:
             if name in title:out.append((name,link))
@@ -256,18 +277,22 @@ def parse_press_body(raw, final, player, domain):
     if published is None or not START<=published<=NOW.date() or (NOW.date()-published).days>21:
         return None
     title=unicodedata.normalize('NFKC',html.unescape(page.meta.get('og:title','')))
-    if not relevant_press_title(title,[player]) or SPECULATIVE.search(title):return None
+    if (not candidate_press_title(title,[player]) or SPECULATIVE.search(title)
+            or NON_FA.search(title)):return None
     # Require the same player, plausible terms and completed signing together
     # in a body paragraph. Match team as the subject, not a former club mentioned
     # later in the article. Reject ambiguous amounts or teams rather than guess.
     hits={}
-    for chunk in page.chunks[:260]:
-        s=unicodedata.normalize('NFKC',chunk)
+    for s, context in press_passages(page.chunks[:260]):
         if not 35<=len(s)<=700 or player not in s or not SIGNED.search(s):
             continue
-        if not re.search(r'FA|자유계약|프리에이전트',s,re.I) and not ANNOUNCED.search(s):
-            continue
-        if SPECULATIVE.search(s):continue
+        if NON_FA.search(s) or SPECULATIVE.search(s):continue
+        if not FA_CUE.search(s):
+            if not ANNOUNCED.search(s):continue
+            if not FA_CUE.search(title) and not any(
+                player in part and FA_CUE.search(part) and not NON_FA.search(part)
+                for part in context
+            ):continue
         year=parse_term(s)
         totals={float(m.group(1)) for m in PRESS_TOTAL.finditer(re.sub(r'연봉\s*총액','연봉',s))}
         if year is None or len(totals)!=1:continue
