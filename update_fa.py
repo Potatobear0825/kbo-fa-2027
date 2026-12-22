@@ -220,7 +220,7 @@ PRESS_PATH = {
 }
 PRESS_VERIFY = '구단 공식 발표 인용 보도 2곳 일치'
 FA_CUE = re.compile(r'(?<![A-Za-z])FA(?![A-Za-z])|자유계약|프리에이전트', re.I)
-PRESS_TITLE_CUE = re.compile(r'계약|잔류|이적')
+PRESS_TITLE_CUE = re.compile(r'계약|잔류|이적|영입|트레이드')
 NON_FA = re.compile(r'비\s*[-·]?\s*FA|FA가\s*아닌', re.I)
 SENTENCE_BREAK = re.compile(r'(?<=[.!?])\s+')
 # Deliberately exclude offers, interest, predicted outcomes and speculation.
@@ -270,6 +270,65 @@ def feed_links(domain, url, names):
             if name in title:out.append((name,link))
     return list(dict.fromkeys(out))[:32]
 
+# A sign-and-trade is one deal: the signing club and destination must be
+# independently corroborated together, not inferred from the nearest club name.
+TRADE_CUE = re.compile(r'사인\s*(?:앤드?|&|엔드?)\s*트레이드|계약(?:한|을)?\s*(?:후|뒤|승계)')
+TRADE_CONFIRM = re.compile(r'트레이드를?\s*(?:단행했|발표했|실시했)|트레이드(?:로)?\s*영입했')
+HISTORICAL = re.compile(r'20\d{2}\s*년|지난\s*(?:겨울|시즌|FA)|첫\s*FA')
+TRADE_SIGNED = re.compile(r'계약한|계약을?\s*(?:맺었|체결했)|맺은\s*\d+|체결한\s*\d+')
+CLUB_ALIAS = {'케이티': 'KT'}
+
+def trade_evidence(chunks, title, player, published, final):
+    if not TRADE_CUE.search(title + ' ' + ' '.join(chunks)):
+        return None, False
+    results, suspect = {}, False
+    name = re.escape(player)
+    for i, chunk in enumerate(chunks):
+        if player not in chunk:continue
+        neighbors = chunks[max(0,i-2):i+3]
+        context = ' '.join(neighbors)
+        if not TRADE_CUE.search(context) or not FA_CUE.search(context):continue
+        variants = SENTENCE_BREAK.split(chunk)
+        for s in dict.fromkeys(variants):
+            if player not in s or not TRADE_SIGNED.search(s):continue
+            if not re.search(r'트레이드|보내|옮긴|승계|넘겨받', s):continue
+            suspect = True
+            if not 35<=len(s)<=700 or SPECULATIVE.search(s) or NON_FA.search(s) or HISTORICAL.search(s):
+                continue
+            if NON_FA.search(title) or not TRADE_CUE.search(context):continue
+            year=parse_term(s)
+            totals={float(m.group(1)) for m in PRESS_TOTAL.finditer(re.sub(r'연봉\s*총액','연봉',s))}
+            if year is None or len(totals)!=1:continue
+            total=next(iter(totals))
+            if not 0<total<=500:continue
+            # Do not borrow a different player's signing or a different trade
+            # from the title. The two clubs must have explicit roles locally.
+            roles=set()
+            for signer in CLUBS:
+                aliases=[signer,*(a for a,t in CLUB_ALIAS.items() if t==signer)]
+                signword=r'(?<![A-Za-z])(?:'+ '|'.join(map(re.escape,aliases)) +r')(?![A-Za-z])'
+                signer_form=signword+r'(?:\s*\(KT\))?(?:\s*위즈)?(?:와|과)'
+                before_terms=rf'{signword}\s*(?:구단은|은|는)(?=[^.!?]{{0,140}}계약한\s+{name})'
+                if not (re.search(signer_form,s,re.I) or re.search(before_terms,s,re.I)):continue
+                for dest in CLUBS:
+                    if dest==signer:continue
+                    d=r'(?<![A-Za-z])'+re.escape(dest)+r'(?![A-Za-z])'
+                    # Explicit hand-off/continuation, or destination club taking the contract.
+                    moved=rf'{d}(?:\s*베어스)?(?:에(?:\s*보내)|으로(?:\s*옮)|에서(?:\s*새\s*출발)|이\s*(?:그대로\s*)?넘겨받|은\s*[^.!?]{{0,95}}계약을\s*승계)'
+                    if not re.search(moved,s,re.I):continue
+                    roles.add((signer,dest))
+            if len(roles)!=1:continue
+            signer,dest=next(iter(roles))
+            attributed=(bool(ANNOUNCED.search(s) or re.search(r'\d{1,2}일\s*발표했다',s))
+                        or any(player in part and not SPECULATIVE.search(part) and TRADE_CONFIRM.search(part)
+                               and re.search(r'발표했|밝혔',part) for part in neighbors))
+            key=signer,dest,str(year),total
+            c={'team':dest,'signing_team':signer,'type':'sign_and_trade','years':year,'total':total,
+               'date':published.isoformat(),'sources':[final],
+               'verification':PRESS_VERIFY+' · 사인 앤드 트레이드'}
+            if key not in results or attributed:results[key]=(c,attributed)
+    return (next(iter(results.values())) if len(results)==1 else None), suspect
+
 def parse_press_body(raw, final, player, domain):
     if not publisher_ok(final,domain):return None
     page=Page();page.feed(raw)
@@ -282,9 +341,12 @@ def parse_press_body(raw, final, player, domain):
     # Require the same player, plausible terms and completed signing together
     # in a body paragraph. Match team as the subject, not a former club mentioned
     # later in the article. Reject ambiguous amounts or teams rather than guess.
+    chunks=[unicodedata.normalize('NFKC', part) for part in page.chunks[:260]]
+    trade, suspect=trade_evidence(chunks,title,player,published,final)
+    if trade or suspect:return trade
     hits={}
-    for s, context in press_passages(page.chunks[:260]):
-        if not 35<=len(s)<=700 or player not in s or not SIGNED.search(s):
+    for s, context in press_passages(chunks):
+        if not 35<=len(s)<=700 or player not in s or not (SIGNED.search(s) or '영입했다' in s and FA_CUE.search(s)):
             continue
         if NON_FA.search(s) or SPECULATIVE.search(s):continue
         if not FA_CUE.search(s):
@@ -320,7 +382,7 @@ def parse_press_body(raw, final, player, domain):
                         'sources':[final],'verification':PRESS_VERIFY},attributed)
     return next(iter(hits.values())) if len(hits)==1 else None
 
-def press_contracts(names, warnings):
+def press_contracts(names, warnings, trade_candidates=None):
     evidence={name:{} for name in names}
     if not names:return evidence
     references=[]
@@ -335,7 +397,9 @@ def press_contracts(names, warnings):
                 hit=parse_press_body(*task.result(),name,domain)
                 if not hit:continue
                 c,attributed=hit
-                key=(c['team'],str(c['years']),c['total'],c['date'])
+                if c.get('type')=='sign_and_trade' and trade_candidates is not None:
+                    trade_candidates.add(name)
+                key=(c['team'],c.get('signing_team'),str(c['years']),c['total'],c['date'])
                 per_outlet=evidence[name].setdefault(key,{})
                 old=per_outlet.get(domain)
                 if old is None or (attributed and not old[1]):per_outlet[domain]=(c,attributed)
@@ -408,16 +472,34 @@ def main():
                     # Blocked pages are not proofs of contracts; record diagnostics only.
                     discovery_errors.append({'team':team,'error':str(exc)[:160]})
                     break
-    press_hits=press_contracts({name for name in names if not official_hits[name]},discovery_errors)
+    trade_candidates=set()
+    press_hits=press_contracts(names,discovery_errors,trade_candidates)
     for p in unmatched:
         name=p['name'];choices=official_hits.get(name,[]) or ([press_hits[name]] if name in press_hits else [])
+        if name in press_hits and press_hits[name].get('type')=='sign_and_trade':
+            # A first-party signing notice and a matching verified trade are
+            # not conflicting deals: that contract goes with the player.
+            trade=press_hits[name]
+            if all(c['team'] in (trade['team'],trade['signing_team']) and
+                   str(c['years'])==str(trade['years']) and c['total']==trade['total']
+                   for c in official_hits.get(name,[])):
+                choices=[trade]
+            else:
+                choices=[*official_hits[name],trade]
+        elif name in trade_candidates:
+            # Don't freeze the original signer as the destination while
+            # an explicit but not yet corroborated trade is being checked.
+            candidates.append({'player':name,'reason':'사인 앤드 트레이드 교차 확인 필요'})
+            continue
         unique={(c['team'],str(c['years']),c['total']):c for c in choices}
         if len(unique)==1:
             contract=next(iter(unique.values()))
             p['contract']=contract
             new.append({'name':name,'from':p['team'],'to':contract['team'],
                         'years':contract['years'],'total':contract['total'],
-                        'sources':contract['sources'],'verification':contract.get('verification')})
+                        'sources':contract['sources'],'verification':contract.get('verification'),
+                        **({'signing_team':contract['signing_team'],'type':contract['type']}
+                           if contract.get('type')=='sign_and_trade' else {})})
             print('OFFICIAL VERIFIED:',name,contract['team'],contract['years'],contract['total'])
         elif unique:
             candidates.append({'player':name,'reason':'공식 페이지 간 정보 충돌 / 검토 필요',
