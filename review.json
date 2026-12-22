@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-22T04:49:53+09:00",
+  "checked_at": "2026-12-22T11:09:33+09:00",
   "new_contracts": [
     {
       "name": "정수빈",
@@ -24,6 +24,34 @@
         "https://www.yna.co.kr/view/AKR20261220019351007",
         "https://www.newsis.com/view/NISX20261220_0003916280",
         "https://www.hani.co.kr/arti/sports/baseball/1292769.html"
+      ],
+      "verification": "구단 공식 발표 인용 보도 2곳 일치"
+    },
+    {
+      "name": "배정대",
+      "from": "KT",
+      "to": "두산",
+      "years": 3,
+      "total": 14.0,
+      "sources": [
+        "https://www.yna.co.kr/view/AKR20261221075800007",
+        "https://www.newsis.com/view/NISX20261221_0003917277",
+        "https://www.hani.co.kr/arti/sports/baseball/1292909.html"
+      ],
+      "verification": "구단 공식 발표 인용 보도 2곳 일치 · 사인 앤드 트레이드",
+      "signing_team": "KT",
+      "type": "sign_and_trade"
+    },
+    {
+      "name": "박동원",
+      "from": "LG",
+      "to": "두산",
+      "years": 4,
+      "total": 50.0,
+      "sources": [
+        "https://www.yna.co.kr/view/AKR20261221108300007",
+        "https://www.newsis.com/view/NISX20261221_0003917688",
+        "https://www.hani.co.kr/arti/sports/baseball/1292962.html"
       ],
       "verification": "구단 공식 발표 인용 보도 2곳 일치"
     }
