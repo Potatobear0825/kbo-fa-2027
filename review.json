@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-25T10:52:34+09:00",
+  "checked_at": "2026-12-25T18:01:26+09:00",
   "new_contracts": [
     {
       "name": "정수빈",
@@ -58,10 +58,5 @@
   ],
   "candidates": [],
   "errors": [],
-  "discovery_errors": [
-    {
-      "source": "newsis.com",
-      "error": "TimeoutError"
-    }
-  ]
+  "discovery_errors": []
 }
